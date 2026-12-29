@@ -12,4 +12,7 @@
     <cache-path
         name="ota_updates"
         path="updates/" />
+    <cache-path
+        name="autocrop_cache"
+        path="autocrop/" />
 </paths>

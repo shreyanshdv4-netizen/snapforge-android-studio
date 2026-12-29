@@ -34,21 +34,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -153,7 +158,7 @@ fun PdfConverterScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "100% offline native engine • Scoped Storage Downloads",
+                            text = "100% offline • Smart Auto Crop & Scoped Storage",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -205,6 +210,7 @@ fun PdfConverterScreen(
 
         // Selected Images Grid
         if (uiState.selectedImages.isNotEmpty()) {
+            val allCropped = uiState.selectedImages.all { it.isAutoCropped }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -216,16 +222,48 @@ fun PdfConverterScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Pages (${uiState.selectedImages.size}) • Reorder & Rotate",
+                            text = "Pages (${uiState.selectedImages.size})",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        OutlinedButton(
-                            onClick = { viewModel.clearPdfWorkspace() },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Clear")
+                            FilledTonalButton(
+                                onClick = { viewModel.autoCropAllPdfImages() },
+                                enabled = !uiState.isAutoCropping && !uiState.isGenerating,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                if (uiState.isAutoCropping) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(15.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (allCropped) Icons.Default.Undo else Icons.Default.AutoFixHigh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    when {
+                                        uiState.isAutoCropping -> "Cropping..."
+                                        allCropped -> "Reset Crop"
+                                        else -> "Auto Crop All"
+                                    }
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = { viewModel.clearPdfWorkspace() },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Clear")
+                            }
                         }
                     }
 
@@ -233,7 +271,7 @@ fun PdfConverterScreen(
                         columns = GridCells.Fixed(2),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 210.dp, max = 460.dp),
+                            .heightIn(min = 210.dp, max = 470.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -245,8 +283,10 @@ fun PdfConverterScreen(
                                 index = index,
                                 total = uiState.selectedImages.size,
                                 item = item,
+                                isBusy = uiState.isAutoCropping,
                                 onMoveLeft = { viewModel.movePdfImage(index, -1) },
                                 onMoveRight = { viewModel.movePdfImage(index, 1) },
+                                onAutoCrop = { viewModel.toggleAutoCropPdfImage(item.id) },
                                 onRotate = { viewModel.rotatePdfImage(item.id) },
                                 onRemove = { viewModel.removePdfImage(item.id) }
                             )
@@ -273,7 +313,7 @@ fun PdfConverterScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Select photos from Gallery, capture with Camera, or tap \"Add to PDF\" on any AI-generated image.",
+                        text = "Select photos from Gallery, capture documents with Camera (with Smart Auto Crop), or tap \"Add to PDF\" on any AI-generated image.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -300,6 +340,49 @@ fun PdfConverterScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // Smart Auto Crop on Import Toggle
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Crop,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column {
+                                Text(
+                                    text = "Smart Auto Crop on Import",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Automatically trim document borders & outer margins",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = uiState.config.autoCropOnImport,
+                            onCheckedChange = viewModel::updateAutoCropOnImport
+                        )
+                    }
+                }
 
                 Text(
                     text = "Page Size",
@@ -399,7 +482,7 @@ fun PdfConverterScreen(
         // Generate PDF Action Button
         Button(
             onClick = { viewModel.generatePdfDocument() },
-            enabled = !uiState.isGenerating && uiState.selectedImages.isNotEmpty(),
+            enabled = !uiState.isGenerating && !uiState.isAutoCropping && uiState.selectedImages.isNotEmpty(),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
@@ -438,8 +521,10 @@ private fun PdfImageGridTile(
     index: Int,
     total: Int,
     item: SelectedImageItem,
+    isBusy: Boolean,
     onMoveLeft: () -> Unit,
     onMoveRight: () -> Unit,
+    onAutoCrop: () -> Unit,
     onRotate: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -484,6 +569,25 @@ private fun PdfImageGridTile(
                     )
                 }
 
+                // Auto-Cropped Status Pill
+                if (item.isAutoCropped) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = "Auto-Cropped",
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
                 // Remove Button
                 IconButton(
                     onClick = onRemove,
@@ -504,7 +608,7 @@ private fun PdfImageGridTile(
                 }
             }
 
-            // Tile Action Controls (Reorder + Rotate 90°)
+            // Tile Action Controls (Reorder + Auto Crop + Rotate 90°)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -514,7 +618,7 @@ private fun PdfImageGridTile(
             ) {
                 IconButton(
                     onClick = onMoveLeft,
-                    enabled = index > 0,
+                    enabled = index > 0 && !isBusy,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
@@ -524,18 +628,35 @@ private fun PdfImageGridTile(
                     )
                 }
                 IconButton(
-                    onClick = onRotate,
+                    onClick = onAutoCrop,
+                    enabled = !isBusy,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        Icons.Default.RotateRight,
+                        imageVector = if (item.isAutoCropped) Icons.Default.Undo else Icons.Default.Crop,
+                        contentDescription = if (item.isAutoCropped) "Restore original" else "Smart Auto Crop",
+                        tint = if (item.isAutoCropped) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onRotate,
+                    enabled = !isBusy,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.RotateRight,
                         contentDescription = "Rotate 90°",
                         modifier = Modifier.size(18.dp)
                     )
                 }
                 IconButton(
                     onClick = onMoveRight,
-                    enabled = index < total - 1,
+                    enabled = index < total - 1 && !isBusy,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
@@ -598,7 +719,7 @@ private fun CreatedPdfResultCard(
                     onClick = onOpen,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Open PDF")
                 }

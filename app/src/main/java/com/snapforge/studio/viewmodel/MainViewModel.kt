@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.snapforge.studio.data.ApiSettingsState
+import com.snapforge.studio.data.AutoCropProcessor
 import com.snapforge.studio.data.CreationsRepository
 import com.snapforge.studio.data.ImageGenerationRepository
 import com.snapforge.studio.data.PdfConverterService
@@ -36,6 +37,7 @@ data class PdfUiState(
     val selectedImages: List<SelectedImageItem> = emptyList(),
     val config: PdfConfig = PdfConfig(),
     val isGenerating: Boolean = false,
+    val isAutoCropping: Boolean = false,
     val currentPageProgress: Int = 0,
     val totalPagesProgress: Int = 0,
     val lastCreatedPdf: CreationRecord? = null,
@@ -68,6 +70,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SecureSettingsRepository(application)
     private val creationsRepository = CreationsRepository(application)
     private val pdfConverterService = PdfConverterService(application)
+    private val autoCropProcessor = AutoCropProcessor(application)
     private val imageGenerationRepository = ImageGenerationRepository()
     private val appUpdateManager = AppUpdateManager(application)
 
@@ -112,36 +115,144 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addImagesToPdf(uris: List<Uri>, sourceLabel: String = "Gallery") {
         if (uris.isEmpty()) return
+        val newItems = uris.mapIndexed { idx, uri ->
+            SelectedImageItem(
+                uri = uri,
+                originalUri = uri,
+                rotationDegrees = 0,
+                isAutoCropped = false,
+                label = "$sourceLabel #${_pdfUiState.value.selectedImages.size + idx + 1}"
+            )
+        }
         _pdfUiState.update { current ->
-            val newItems = uris.mapIndexed { idx, uri ->
-                SelectedImageItem(
-                    uri = uri,
-                    rotationDegrees = 0,
-                    label = "$sourceLabel #${current.selectedImages.size + idx + 1}"
-                )
-            }
             current.copy(
                 selectedImages = current.selectedImages + newItems,
                 errorMessage = null
             )
         }
         _snackbarFlow.tryEmit("Added ${uris.size} image${if (uris.size == 1) "" else "s"} to PDF workspace")
+
+        if (_pdfUiState.value.config.autoCropOnImport) {
+            autoCropSpecificItems(newItems.map { it.id }, silentWhenNoBorder = true)
+        }
     }
 
     fun addCreationRecordToPdf(record: CreationRecord) {
         val uri = creationsRepository.getShareableFileProviderUri(record)
+        val item = SelectedImageItem(
+            uri = uri,
+            originalUri = uri,
+            rotationDegrees = 0,
+            isAutoCropped = false,
+            label = record.title
+        )
         _pdfUiState.update { current ->
-            val item = SelectedImageItem(
-                uri = uri,
-                rotationDegrees = 0,
-                label = record.title
-            )
             current.copy(
                 selectedImages = current.selectedImages + item,
                 errorMessage = null
             )
         }
         _snackbarFlow.tryEmit("Added \"${record.title}\" to PDF Converter")
+
+        if (_pdfUiState.value.config.autoCropOnImport) {
+            autoCropSpecificItems(listOf(item.id), silentWhenNoBorder = true)
+        }
+    }
+
+    fun toggleAutoCropPdfImage(id: String) {
+        val target = _pdfUiState.value.selectedImages.find { it.id == id } ?: return
+        if (_pdfUiState.value.isAutoCropping) return
+
+        // If already auto-cropped, restore original uncropped image in 1 tap
+        if (target.isAutoCropped) {
+            _pdfUiState.update { current ->
+                current.copy(
+                    selectedImages = current.selectedImages.map { item ->
+                        if (item.id == id) {
+                            item.copy(uri = item.originalUri, isAutoCropped = false)
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            _snackbarFlow.tryEmit("Restored original uncropped image")
+            return
+        }
+
+        autoCropSpecificItems(listOf(id), silentWhenNoBorder = false)
+    }
+
+    fun autoCropAllPdfImages() {
+        val uncroppedIds = _pdfUiState.value.selectedImages
+            .filterNot { it.isAutoCropped }
+            .map { it.id }
+
+        if (uncroppedIds.isEmpty()) {
+            // If all images are already auto-cropped, allow restoring all originals
+            if (_pdfUiState.value.selectedImages.isNotEmpty()) {
+                _pdfUiState.update { current ->
+                    current.copy(
+                        selectedImages = current.selectedImages.map { item ->
+                            item.copy(uri = item.originalUri, isAutoCropped = false)
+                        }
+                    )
+                }
+                _snackbarFlow.tryEmit("Restored all pages to original bounds")
+            }
+            return
+        }
+
+        autoCropSpecificItems(uncroppedIds, silentWhenNoBorder = false)
+    }
+
+    private fun autoCropSpecificItems(targetIds: List<String>, silentWhenNoBorder: Boolean) {
+        if (targetIds.isEmpty()) return
+        viewModelScope.launch {
+            _pdfUiState.update { it.copy(isAutoCropping = true, errorMessage = null) }
+
+            var croppedCount = 0
+            for (id in targetIds) {
+                val item = _pdfUiState.value.selectedImages.find { it.id == id } ?: continue
+                val result = autoCropProcessor.autoCropImage(item.originalUri)
+                result.onSuccess { outcome ->
+                    if (outcome.wasCropped) {
+                        croppedCount++
+                        _pdfUiState.update { current ->
+                            current.copy(
+                                selectedImages = current.selectedImages.map { existing ->
+                                    if (existing.id == id) {
+                                        existing.copy(
+                                            uri = outcome.croppedUri,
+                                            isAutoCropped = true
+                                        )
+                                    } else {
+                                        existing
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            _pdfUiState.update { it.copy(isAutoCropping = false) }
+
+            if (croppedCount > 0) {
+                _snackbarFlow.emit(
+                    "Auto-cropped $croppedCount page${if (croppedCount == 1) "" else "s"}"
+                )
+            } else if (!silentWhenNoBorder) {
+                _snackbarFlow.emit("No outer borders detected — image already fills the frame")
+            }
+        }
+    }
+
+    fun updateAutoCropOnImport(enabled: Boolean) {
+        _pdfUiState.update { it.copy(config = it.config.copy(autoCropOnImport = enabled)) }
+        if (enabled && _pdfUiState.value.selectedImages.any { !it.isAutoCropped }) {
+            autoCropAllPdfImages()
+        }
     }
 
     fun rotatePdfImage(id: String) {

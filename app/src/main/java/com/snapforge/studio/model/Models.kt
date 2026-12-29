@@ -6,7 +6,9 @@ import java.util.UUID
 data class SelectedImageItem(
     val id: String = UUID.randomUUID().toString(),
     val uri: Uri,
+    val originalUri: Uri = uri,
     val rotationDegrees: Int = 0,
+    val isAutoCropped: Boolean = false,
     val label: String = ""
 )
 
@@ -32,7 +34,8 @@ data class PdfConfig(
     val pageSize: PdfPageSize = PdfPageSize.A4,
     val margin: PdfMargin = PdfMargin.SMALL,
     val quality: PdfQuality = PdfQuality.HIGH,
-    val fileName: String = "SnapForge_Document"
+    val fileName: String = "SnapForge_Document",
+    val autoCropOnImport: Boolean = false
 )
 
 enum class StylePreset(val displayName: String, val promptSuffix: String) {

@@ -1,5 +1,6 @@
 package com.snapforge.studio
 
+import com.snapforge.studio.data.AutoCropProcessor
 import com.snapforge.studio.model.AiProvider
 import com.snapforge.studio.model.AspectRatioOption
 import com.snapforge.studio.model.PdfConfig
@@ -23,6 +24,7 @@ class SnapForgeModelsTest {
         assertEquals(842, config.pageSize.heightPt)
         assertEquals(PdfMargin.SMALL, config.margin)
         assertEquals(PdfQuality.HIGH, config.quality)
+        assertFalse(config.autoCropOnImport)
     }
 
     @Test
@@ -49,5 +51,41 @@ class SnapForgeModelsTest {
         assertTrue(AppUpdateManager.isRemoteNewer(0, "v1.2.0", 2, "1.1.0"))
         assertTrue(AppUpdateManager.isRemoteNewer(0, "1.1.10", 2, "1.1.2"))
         assertFalse(AppUpdateManager.isRemoteNewer(0, "1.1.0", 2, "1.1.0"))
+    }
+
+    @Test
+    fun autoCropDetectsDocumentInsideDarkBackgroundMargins() {
+        val width = 100
+        val height = 100
+        val darkDesk = (0xFF shl 24) or (0x22 shl 16) or (0x24 shl 8) or 0x28
+        val whitePaper = (0xFF shl 24) or (0xF8 shl 16) or (0xF8 shl 8) or 0xF8
+
+        val pixels = IntArray(width * height) { darkDesk }
+        // Place white paper rectangle from x=[20..79], y=[15..84]
+        for (y in 15..84) {
+            for (x in 20..79) {
+                pixels[y * width + x] = whitePaper
+            }
+        }
+
+        val bounds = AutoCropProcessor.detectNormalizedBounds(pixels, width, height)
+        assertTrue(bounds.isMeaningfulCrop)
+        assertTrue(bounds.left in 0.16f..0.22f)
+        assertTrue(bounds.top in 0.11f..0.17f)
+        assertTrue(bounds.right in 0.78f..0.84f)
+        assertTrue(bounds.bottom in 0.83f..0.89f)
+    }
+
+    @Test
+    fun autoCropLeavesUniformImageUncropped() {
+        val width = 80
+        val height = 80
+        val solid = (0xFF shl 24) or (0xEE shl 16) or (0xEE shl 8) or 0xEE
+        val pixels = IntArray(width * height) { solid }
+
+        val bounds = AutoCropProcessor.detectNormalizedBounds(pixels, width, height)
+        assertFalse(bounds.isMeaningfulCrop)
+        assertEquals(0f, bounds.left, 0.001f)
+        assertEquals(1f, bounds.right, 0.001f)
     }
 }

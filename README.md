@@ -10,6 +10,7 @@ An all-in-one Android creation studio combining a **100% Offline Image-to-PDF Co
 ## Core Features
 1. **Image to PDF Converter (100% Offline):**
    - Pick multiple images from Gallery or capture directly from Camera.
+   - **Smart Auto Crop:** Automatically detects and trims document borders, desk backgrounds, and screenshot margins—available per page (with 1-tap Undo), via **Auto Crop All**, or automatically via **Smart Auto Crop on Import**.
    - Grid preview with page numbering, reorder controls, 90° rotation, and removal.
    - Configurable **Page Size** (A4, Letter, Fit-to-Image), **Margins** (None, Small, Standard), **Compression Quality** (High, Medium, Low), and custom filename.
    - Native `android.graphics.pdf.PdfDocument` background rendering with live page progress indicator.

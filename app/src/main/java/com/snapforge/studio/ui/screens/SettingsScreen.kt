@@ -17,18 +17,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,15 +50,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.snapforge.studio.BuildConfig
 import com.snapforge.studio.data.ApiSettingsState
 import com.snapforge.studio.data.ThemeMode
 import com.snapforge.studio.model.AiProvider
 import com.snapforge.studio.viewmodel.MainViewModel
+import com.snapforge.studio.viewmodel.UpdateUiState
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settingsState: ApiSettingsState,
+    updateState: UpdateUiState,
     viewModel: MainViewModel
 ) {
     var selectedProvider by remember(settingsState.selectedProvider) {
@@ -287,6 +296,111 @@ fun SettingsScreen(
             }
         }
 
+        // Automatic GitHub OTA Updates Card
+        ElevatedCard(
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = if (updateState.availableUpdate != null) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                }
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "OTA Software Updates (GitHub Server)",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+
+                Text(
+                    text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}) • Target SDK 30 (Android 11)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                val available = updateState.availableUpdate
+                if (available != null) {
+                    Text(
+                        text = "New version v${available.latestVersionName} available!\n${available.whatsNew}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else if (!updateState.statusMessage.isNullOrBlank()) {
+                    Text(
+                        text = updateState.statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                updateState.errorMessage?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (updateState.isDownloading) {
+                    LinearProgressIndicator(
+                        progress = { updateState.downloadProgressPercent / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "Downloading update... ${updateState.downloadProgressPercent}%",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { viewModel.checkForUpdates(silent = false) },
+                        enabled = !updateState.isChecking && !updateState.isDownloading,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (updateState.isChecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (updateState.isChecking) "Checking..." else "Check Updates")
+                    }
+
+                    if (available != null) {
+                        Button(
+                            onClick = { viewModel.startOneClickUpdate() },
+                            enabled = !updateState.isDownloading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (updateState.isDownloading) "${updateState.downloadProgressPercent}%" else "Update Now")
+                        }
+                    }
+                }
+            }
+        }
+
         // App Compatibility Info Card
         Card(
             colors = CardDefaults.cardColors(
@@ -299,11 +413,11 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "SnapForge Studio v1.0.0",
+                    text = "SnapForge Studio v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Target Compatibility: Android 11 (API 30) to Android 14+ (API 34) • Scoped Storage compliant (MediaStore.Downloads & MediaStore.Images).",
+                    text = "Target Compatibility: Android 11 (API 30) • minSdk 30 / targetSdk 30 (compiled against API 34 for Jetpack Compose) • Scoped Storage compliant.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

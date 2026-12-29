@@ -1,5 +1,6 @@
 package com.snapforge.studio.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -33,6 +34,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.snapforge.studio.ui.components.UpdateAvailableBanner
+import com.snapforge.studio.ui.components.UpdateAvailableDialog
 import com.snapforge.studio.ui.screens.CreationsHistoryScreen
 import com.snapforge.studio.ui.screens.PdfConverterScreen
 import com.snapforge.studio.ui.screens.PromptGeneratorScreen
@@ -61,12 +64,19 @@ fun SnapForgeAppShell(viewModel: MainViewModel) {
     val generatorState by viewModel.generatorUiState.collectAsStateWithLifecycle()
     val creations by viewModel.creationsState.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateUiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
         viewModel.snackbarFlow.collectLatest { message ->
             snackbarHostState.showSnackbar(message)
         }
     }
+
+    UpdateAvailableDialog(
+        updateState = updateState,
+        onUpdateNow = { viewModel.startOneClickUpdate() },
+        onLater = { viewModel.dismissUpdateDialog() }
+    )
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: StudioDestination.PDF.route
@@ -93,10 +103,19 @@ fun SnapForgeAppShell(viewModel: MainViewModel) {
                 actions = {
                     if (currentRoute != StudioDestination.SETTINGS.route) {
                         IconButton(onClick = { navigateToTab(StudioDestination.SETTINGS) }) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Open Settings"
-                            )
+                            if (updateState.availableUpdate != null) {
+                                BadgedBox(badge = { Badge() }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Settings,
+                                        contentDescription = "Open Settings"
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Open Settings"
+                                )
+                            }
                         }
                     }
                 },
@@ -121,6 +140,10 @@ fun SnapForgeAppShell(viewModel: MainViewModel) {
                                 ) {
                                     Icon(dest.icon, contentDescription = dest.label)
                                 }
+                            } else if (dest == StudioDestination.SETTINGS && updateState.availableUpdate != null) {
+                                BadgedBox(badge = { Badge() }) {
+                                    Icon(dest.icon, contentDescription = dest.label)
+                                }
                             } else {
                                 Icon(dest.icon, contentDescription = dest.label)
                             }
@@ -131,38 +154,48 @@ fun SnapForgeAppShell(viewModel: MainViewModel) {
             }
         }
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = StudioDestination.PDF.route,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(StudioDestination.PDF.route) {
-                PdfConverterScreen(
-                    uiState = pdfState,
-                    viewModel = viewModel
+        Column(modifier = Modifier.padding(innerPadding)) {
+            if (updateState.availableUpdate != null && !updateState.showUpdateDialog) {
+                UpdateAvailableBanner(
+                    updateState = updateState,
+                    onOpenDetails = { viewModel.openUpdateDialog() },
+                    onUpdateNow = { viewModel.startOneClickUpdate() }
                 )
             }
-            composable(StudioDestination.AI_STUDIO.route) {
-                PromptGeneratorScreen(
-                    uiState = generatorState,
-                    settingsState = settingsState,
-                    viewModel = viewModel,
-                    onNavigateToPdfTab = { navigateToTab(StudioDestination.PDF) },
-                    onNavigateToSettings = { navigateToTab(StudioDestination.SETTINGS) }
-                )
-            }
-            composable(StudioDestination.HISTORY.route) {
-                CreationsHistoryScreen(
-                    creations = creations,
-                    viewModel = viewModel,
-                    onNavigateToPdfTab = { navigateToTab(StudioDestination.PDF) }
-                )
-            }
-            composable(StudioDestination.SETTINGS.route) {
-                SettingsScreen(
-                    settingsState = settingsState,
-                    viewModel = viewModel
-                )
+            NavHost(
+                navController = navController,
+                startDestination = StudioDestination.PDF.route,
+                modifier = Modifier.weight(1f)
+            ) {
+                composable(StudioDestination.PDF.route) {
+                    PdfConverterScreen(
+                        uiState = pdfState,
+                        viewModel = viewModel
+                    )
+                }
+                composable(StudioDestination.AI_STUDIO.route) {
+                    PromptGeneratorScreen(
+                        uiState = generatorState,
+                        settingsState = settingsState,
+                        viewModel = viewModel,
+                        onNavigateToPdfTab = { navigateToTab(StudioDestination.PDF) },
+                        onNavigateToSettings = { navigateToTab(StudioDestination.SETTINGS) }
+                    )
+                }
+                composable(StudioDestination.HISTORY.route) {
+                    CreationsHistoryScreen(
+                        creations = creations,
+                        viewModel = viewModel,
+                        onNavigateToPdfTab = { navigateToTab(StudioDestination.PDF) }
+                    )
+                }
+                composable(StudioDestination.SETTINGS.route) {
+                    SettingsScreen(
+                        settingsState = settingsState,
+                        updateState = updateState,
+                        viewModel = viewModel
+                    )
+                }
             }
         }
     }

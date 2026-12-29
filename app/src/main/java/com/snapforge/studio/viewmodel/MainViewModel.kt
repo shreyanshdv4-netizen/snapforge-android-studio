@@ -20,6 +20,8 @@ import com.snapforge.studio.model.PdfPageSize
 import com.snapforge.studio.model.PdfQuality
 import com.snapforge.studio.model.SelectedImageItem
 import com.snapforge.studio.model.StylePreset
+import com.snapforge.studio.update.AppUpdateInfo
+import com.snapforge.studio.update.AppUpdateManager
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class PdfUiState(
     val selectedImages: List<SelectedImageItem> = emptyList(),
@@ -49,12 +52,24 @@ data class PromptGeneratorUiState(
     val recentGeneratedImages: List<CreationRecord> = emptyList()
 )
 
+data class UpdateUiState(
+    val isChecking: Boolean = false,
+    val availableUpdate: AppUpdateInfo? = null,
+    val showUpdateDialog: Boolean = false,
+    val isDownloading: Boolean = false,
+    val downloadProgressPercent: Int = 0,
+    val awaitingInstallPermission: Boolean = false,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsRepository = SecureSettingsRepository(application)
     private val creationsRepository = CreationsRepository(application)
     private val pdfConverterService = PdfConverterService(application)
     private val imageGenerationRepository = ImageGenerationRepository()
+    private val appUpdateManager = AppUpdateManager(application)
 
     val settingsState: StateFlow<ApiSettingsState> = settingsRepository.settingsFlow
     val creationsState: StateFlow<List<CreationRecord>> = creationsRepository.creationsFlow
@@ -65,10 +80,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _generatorUiState = MutableStateFlow(PromptGeneratorUiState())
     val generatorUiState: StateFlow<PromptGeneratorUiState> = _generatorUiState.asStateFlow()
 
+    private val _updateUiState = MutableStateFlow(UpdateUiState())
+    val updateUiState: StateFlow<UpdateUiState> = _updateUiState.asStateFlow()
+
     private val _snackbarFlow = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarFlow: SharedFlow<String> = _snackbarFlow.asSharedFlow()
 
     private var pendingCameraUri: Uri? = null
+    private var downloadedUpdateApk: File? = null
+    private var downloadedUpdateVersion: String? = null
+
+    init {
+        checkForUpdates(silent = true)
+    }
 
     // --- Camera & Image Picker Actions ---
 
@@ -389,5 +413,186 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: ThemeMode) {
         settingsRepository.updateThemeMode(mode)
+    }
+
+    // --- Automatic GitHub OTA Update Actions ---
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_updateUiState.value.isChecking || _updateUiState.value.isDownloading) return
+
+        viewModelScope.launch {
+            _updateUiState.update {
+                it.copy(
+                    isChecking = true,
+                    errorMessage = if (silent) null else it.errorMessage,
+                    statusMessage = if (silent) null else "Checking GitHub update server..."
+                )
+            }
+
+            val result = appUpdateManager.checkForUpdate()
+            result.fold(
+                onSuccess = { updateInfo ->
+                    if (updateInfo != null) {
+                        _updateUiState.update {
+                            it.copy(
+                                isChecking = false,
+                                availableUpdate = updateInfo,
+                                showUpdateDialog = true,
+                                statusMessage = "Update v${updateInfo.latestVersionName} available",
+                                errorMessage = null
+                            )
+                        }
+                    } else {
+                        _updateUiState.update {
+                            it.copy(
+                                isChecking = false,
+                                availableUpdate = null,
+                                showUpdateDialog = false,
+                                statusMessage = if (silent) null else "You are on the latest version.",
+                                errorMessage = null
+                            )
+                        }
+                        if (!silent) {
+                            _snackbarFlow.emit("SnapForge Studio is up to date!")
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _updateUiState.update {
+                        it.copy(
+                            isChecking = false,
+                            statusMessage = null,
+                            errorMessage = if (silent) null else (err.message ?: "Could not reach GitHub update server.")
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun openUpdateDialog() {
+        if (_updateUiState.value.availableUpdate != null) {
+            _updateUiState.update { it.copy(showUpdateDialog = true, errorMessage = null) }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (!_updateUiState.value.isDownloading) {
+            _updateUiState.update { it.copy(showUpdateDialog = false) }
+        }
+    }
+
+    fun startOneClickUpdate() {
+        val current = _updateUiState.value
+        val info = current.availableUpdate ?: return
+        if (current.isDownloading) return
+
+        viewModelScope.launch {
+            val cachedApk = downloadedUpdateApk
+            val apkFile = if (
+                cachedApk != null &&
+                cachedApk.exists() &&
+                downloadedUpdateVersion == info.latestVersionName
+            ) {
+                cachedApk
+            } else {
+                _updateUiState.update {
+                    it.copy(
+                        isDownloading = true,
+                        downloadProgressPercent = 0,
+                        errorMessage = null,
+                        statusMessage = "Downloading v${info.latestVersionName} from GitHub..."
+                    )
+                }
+
+                val downloadResult = appUpdateManager.downloadUpdateApk(info) { pct ->
+                    _updateUiState.update { state ->
+                        state.copy(downloadProgressPercent = pct)
+                    }
+                }
+
+                downloadResult.getOrElse { err ->
+                    _updateUiState.update {
+                        it.copy(
+                            isDownloading = false,
+                            errorMessage = err.message ?: "Failed to download update.",
+                            statusMessage = null
+                        )
+                    }
+                    return@launch
+                }.also { downloaded ->
+                    downloadedUpdateApk = downloaded
+                    downloadedUpdateVersion = info.latestVersionName
+                    _updateUiState.update {
+                        it.copy(isDownloading = false, downloadProgressPercent = 100)
+                    }
+                }
+            }
+
+            if (!appUpdateManager.canInstallPackages()) {
+                _updateUiState.update {
+                    it.copy(
+                        awaitingInstallPermission = true,
+                        statusMessage = "Enable \"Allow from this source\" once to install automatically.",
+                        errorMessage = null
+                    )
+                }
+                runCatching {
+                    getApplication<Application>().startActivity(
+                        appUpdateManager.buildUnknownSourcesSettingsIntent()
+                    )
+                }.onFailure { err ->
+                    _updateUiState.update {
+                        it.copy(
+                            awaitingInstallPermission = false,
+                            errorMessage = err.message ?: "Unable to open install permission settings."
+                        )
+                    }
+                }
+                return@launch
+            }
+
+            triggerPackageInstall(apkFile)
+        }
+    }
+
+    fun onAppResumed() {
+        val state = _updateUiState.value
+        val apkFile = downloadedUpdateApk
+        if (
+            state.awaitingInstallPermission &&
+            apkFile != null &&
+            apkFile.exists() &&
+            appUpdateManager.canInstallPackages()
+        ) {
+            _updateUiState.update {
+                it.copy(
+                    awaitingInstallPermission = false,
+                    statusMessage = "Installing update...",
+                    errorMessage = null
+                )
+            }
+            viewModelScope.launch {
+                triggerPackageInstall(apkFile)
+            }
+        }
+    }
+
+    private suspend fun triggerPackageInstall(apkFile: File) {
+        _updateUiState.update {
+            it.copy(
+                statusMessage = "Launching installer...",
+                errorMessage = null
+            )
+        }
+        val installResult = appUpdateManager.installApk(apkFile)
+        installResult.onFailure { err ->
+            _updateUiState.update {
+                it.copy(
+                    statusMessage = null,
+                    errorMessage = err.message ?: "Failed to start APK installer."
+                )
+            }
+        }
     }
 }

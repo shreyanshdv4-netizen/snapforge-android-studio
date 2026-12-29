@@ -7,6 +7,7 @@ import com.snapforge.studio.model.PdfMargin
 import com.snapforge.studio.model.PdfPageSize
 import com.snapforge.studio.model.PdfQuality
 import com.snapforge.studio.model.StylePreset
+import com.snapforge.studio.update.AppUpdateManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,5 +39,15 @@ class SnapForgeModelsTest {
         assertEquals(1024, AspectRatioOption.SQUARE.widthPx)
         assertEquals(1280, AspectRatioOption.LANDSCAPE.widthPx)
         assertEquals(1280, AspectRatioOption.PORTRAIT.heightPx)
+    }
+
+    @Test
+    fun updateVersionComparisonDetectsNewerVersionCodeAndSemVer() {
+        assertTrue(AppUpdateManager.isRemoteNewer(105, "1.1.5", 104, "1.1.4"))
+        assertFalse(AppUpdateManager.isRemoteNewer(104, "1.1.4", 104, "1.1.4"))
+        assertFalse(AppUpdateManager.isRemoteNewer(103, "1.1.3", 104, "1.1.4"))
+        assertTrue(AppUpdateManager.isRemoteNewer(0, "v1.2.0", 2, "1.1.0"))
+        assertTrue(AppUpdateManager.isRemoteNewer(0, "1.1.10", 2, "1.1.2"))
+        assertFalse(AppUpdateManager.isRemoteNewer(0, "1.1.0", 2, "1.1.0"))
     }
 }

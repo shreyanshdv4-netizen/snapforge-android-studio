@@ -9,4 +9,7 @@
     <files-path
         name="creations"
         path="creations/" />
+    <cache-path
+        name="ota_updates"
+        path="updates/" />
 </paths>

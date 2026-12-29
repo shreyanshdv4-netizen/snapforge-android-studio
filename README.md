@@ -3,7 +3,7 @@
 An all-in-one Android creation studio combining a **100% Offline Image-to-PDF Converter** and an **AI Prompt-to-Image Generator** in a unified workflow.
 
 ## Compatibility & Architecture
-- **Target Compatibility:** Android 11 (API 30) and above (`minSdk = 30`, `compileSdk = 34`, `targetSdk = 34`)
+- **Target Compatibility:** Android 11 (`minSdk = 30`, `targetSdk = 30`, compiled against `compileSdk = 34` for Jetpack Compose BOM `2024.10.00` AAR requirements)
 - **Tech Stack:** Kotlin, Jetpack Compose, Material 3 (Dynamic Color + Dark/Light themes), MVVM (`ViewModel` + `StateFlow`), Coroutines (`Dispatchers.IO`), OkHttp, Coil.
 - **Scoped Storage Compliant:** Uses Android's system Photo Picker (`PickMultipleVisualMedia` / `GetMultipleContents`), `MediaStore.Downloads` for saving PDFs, `MediaStore.Images` for saving generated artwork, and `FileProvider` for instant Open & Share intents—zero deprecated `WRITE_EXTERNAL_STORAGE` permissions.
 
@@ -23,6 +23,10 @@ An all-in-one Android creation studio combining a **100% Offline Image-to-PDF Co
 
 3. **Creations / History Tab:**
    - Filterable list of created PDFs and AI-generated images with quick **Open**, **Share**, **Delete**, and **Add to PDF** controls.
+
+4. **Automatic GitHub OTA Update Server:**
+   - Every push to `main` triggers GitHub Actions to sign a new release APK (using persistent repository keystore secrets so updates install seamlessly in-place), generate `update-manifest.json` with commit-based **What's New** notes, and publish a Latest GitHub Release.
+   - Older installed versions automatically check `releases/latest/download/update-manifest.json` on startup, display a **New Update Available** dialog/banner with What's New details, download the APK with live progress, and launch Android's `PackageInstaller` directly.
 
 ## Building Locally
 ```bash

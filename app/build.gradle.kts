@@ -16,6 +16,9 @@ val keystoreProperties = Properties().apply {
 val hasKeystore = keystorePropertiesFile.exists() &&
     keystoreProperties.getProperty("storeFile")?.let { rootProject.file(it).exists() } == true
 
+val propVersionCode = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 2
+val propVersionName = (project.findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
+
 android {
     namespace = "com.snapforge.studio"
     compileSdk = 34
@@ -23,9 +26,11 @@ android {
     defaultConfig {
         applicationId = "com.snapforge.studio"
         minSdk = 30
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 30
+        versionCode = propVersionCode
+        versionName = propVersionName
+
+        buildConfigField("String", "GITHUB_REPO", "\"shreyanshdv4-netizen/snapforge-android-studio\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -82,6 +87,9 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+    lint {
+        disable += "ExpiredTargetSdkVersion"
     }
 }
 

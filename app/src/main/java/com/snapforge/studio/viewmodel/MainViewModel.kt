@@ -59,6 +59,7 @@ data class UpdateUiState(
     val availableUpdate: AppUpdateInfo? = null,
     val showUpdateDialog: Boolean = false,
     val isDownloading: Boolean = false,
+    val isInstalling: Boolean = false,
     val downloadProgressPercent: Int = 0,
     val awaitingInstallPermission: Boolean = false,
     val statusMessage: String? = null,
@@ -692,7 +693,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun triggerPackageInstall(apkFile: File) {
         _updateUiState.update {
             it.copy(
-                statusMessage = "Launching installer...",
+                isInstalling = true,
+                statusMessage = "Installing update & restarting SnapForge Studio...",
                 errorMessage = null
             )
         }
@@ -700,6 +702,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         installResult.onFailure { err ->
             _updateUiState.update {
                 it.copy(
+                    isInstalling = false,
                     statusMessage = null,
                     errorMessage = err.message ?: "Failed to start APK installer."
                 )

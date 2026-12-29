@@ -132,9 +132,19 @@ fun UpdateAvailableDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                } else if (updateState.isInstalling) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = updateState.statusMessage ?: "Installing update...",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
                 } else if (updateState.awaitingInstallPermission) {
                     Text(
-                        text = "Enable \"Allow from this source\" once in Settings to install automatically.",
+                        text = "Enable \"Allow from this source\" once in Settings — installation will finish automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -158,7 +168,7 @@ fun UpdateAvailableDialog(
         confirmButton = {
             Button(
                 onClick = onUpdateNow,
-                enabled = !updateState.isDownloading
+                enabled = !updateState.isDownloading && !updateState.isInstalling
             ) {
                 Icon(
                     imageVector = Icons.Default.Download,
@@ -169,6 +179,7 @@ fun UpdateAvailableDialog(
                 Text(
                     when {
                         updateState.isDownloading -> "${updateState.downloadProgressPercent}%"
+                        updateState.isInstalling -> "Installing..."
                         updateState.awaitingInstallPermission -> "Install Now"
                         else -> "Update Now"
                     }
@@ -178,7 +189,7 @@ fun UpdateAvailableDialog(
         dismissButton = {
             TextButton(
                 onClick = onLater,
-                enabled = !updateState.isDownloading
+                enabled = !updateState.isDownloading && !updateState.isInstalling
             ) {
                 Text("Later")
             }
@@ -225,10 +236,10 @@ fun UpdateAvailableBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (updateState.isDownloading) {
-                        "Downloading... ${updateState.downloadProgressPercent}%"
-                    } else {
-                        "Tap to view What's New & install"
+                    text = when {
+                        updateState.isDownloading -> "Downloading... ${updateState.downloadProgressPercent}%"
+                        updateState.isInstalling -> "Installing automatically..."
+                        else -> "Tap Update for 1-click automatic install"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
@@ -238,9 +249,15 @@ fun UpdateAvailableBanner(
             }
             Button(
                 onClick = onUpdateNow,
-                enabled = !updateState.isDownloading
+                enabled = !updateState.isDownloading && !updateState.isInstalling
             ) {
-                Text(if (updateState.isDownloading) "${updateState.downloadProgressPercent}%" else "Update")
+                Text(
+                    when {
+                        updateState.isDownloading -> "${updateState.downloadProgressPercent}%"
+                        updateState.isInstalling -> "Installing..."
+                        else -> "Update"
+                    }
+                )
             }
         }
     }

@@ -327,7 +327,7 @@ fun SettingsScreen(
                 }
 
                 Text(
-                    text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}) • Target SDK 30 (Android 11)",
+                    text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}) • 1-Click Self-Installer",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -363,6 +363,13 @@ fun SettingsScreen(
                         text = "Downloading update... ${updateState.downloadProgressPercent}%",
                         style = MaterialTheme.typography.labelSmall
                     )
+                } else if (updateState.isInstalling) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = "Installing update & restarting automatically...",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
 
                 Row(
@@ -371,7 +378,7 @@ fun SettingsScreen(
                 ) {
                     FilledTonalButton(
                         onClick = { viewModel.checkForUpdates(silent = false) },
-                        enabled = !updateState.isChecking && !updateState.isDownloading,
+                        enabled = !updateState.isChecking && !updateState.isDownloading && !updateState.isInstalling,
                         modifier = Modifier.weight(1f)
                     ) {
                         if (updateState.isChecking) {
@@ -389,12 +396,18 @@ fun SettingsScreen(
                     if (available != null) {
                         Button(
                             onClick = { viewModel.startOneClickUpdate() },
-                            enabled = !updateState.isDownloading,
+                            enabled = !updateState.isDownloading && !updateState.isInstalling,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (updateState.isDownloading) "${updateState.downloadProgressPercent}%" else "Update Now")
+                            Text(
+                                when {
+                                    updateState.isDownloading -> "${updateState.downloadProgressPercent}%"
+                                    updateState.isInstalling -> "Installing..."
+                                    else -> "Update Now"
+                                }
+                            )
                         }
                     }
                 }
@@ -417,7 +430,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Target Compatibility: Android 11 (API 30) • minSdk 30 / targetSdk 30 (compiled against API 34 for Jetpack Compose) • Scoped Storage compliant.",
+                    text = "Compatibility: Android 11+ (minSdk 30, targetSdk 34 for zero-prompt unattended self-updates) • Scoped Storage compliant.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

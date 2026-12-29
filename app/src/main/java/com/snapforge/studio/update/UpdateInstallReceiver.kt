@@ -43,12 +43,17 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             }
 
             else -> {
-                val launchedFallback = launchFallbackInstaller(context, apkPath)
+                val launchedFallback = if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    false
+                } else {
+                    launchFallbackInstaller(context, apkPath)
+                }
                 if (!launchedFallback) {
+                    PackageReplacedReceiver.markSelfUpdateInProgress(context, false)
                     Toast.makeText(
                         context,
                         statusMessage?.takeIf { it.isNotBlank() }
-                            ?: "Update installation failed (code $status).",
+                            ?: "Update installation canceled or failed (code $status).",
                         Toast.LENGTH_LONG
                     ).show()
                 }

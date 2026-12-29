@@ -216,10 +216,19 @@ class AppUpdateManager(context: Context) {
         runCatching {
             require(apkFile.exists()) { "Downloaded APK file is missing." }
 
+            // Mark self-update active so PackageReplacedReceiver automatically relaunches the app
+            PackageReplacedReceiver.markSelfUpdateInProgress(appContext, true)
+
             val packageInstaller = appContext.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(appContext.packageName)
                 setSize(apkFile.length())
+                setInstallReason(android.content.pm.PackageManager.INSTALL_REASON_USER)
+                // Android 12+ (API 31+): request unattended zero-prompt self-update when SnapForge
+                // is updating itself and UPDATE_PACKAGES_WITHOUT_USER_ACTION is declared.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
             }
 
             var sessionId = -1

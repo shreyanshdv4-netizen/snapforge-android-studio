@@ -26,7 +26,7 @@ android {
     defaultConfig {
         applicationId = "com.snapforge.studio"
         minSdk = 30
-        targetSdk = 30
+        targetSdk = 34
         versionCode = propVersionCode
         versionName = propVersionName
 
